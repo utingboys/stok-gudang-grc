@@ -1,0 +1,314 @@
+{% extends "base.html" %}
+{% block title %}Peta Gudang (Gedung A–G){% endblock %}
+
+{% block content %}
+{% set color_map = {
+    'penuh': {
+        'card': 'border-red-400 bg-red-50/70',
+        'header': 'bg-red-600 text-white',
+        'badge': 'bg-red-100 text-red-800 border-red-300',
+        'dot': 'bg-red-500',
+        'slot': 'bg-red-500 text-white border-red-600 hover:bg-red-600',
+        'slot_soft': 'bg-red-50 border-red-300 text-red-950'
+    },
+    'sedang': {
+        'card': 'border-orange-400 bg-orange-50/70',
+        'header': 'bg-orange-500 text-white',
+        'badge': 'bg-orange-100 text-orange-800 border-orange-300',
+        'dot': 'bg-orange-500',
+        'slot': 'bg-orange-400 text-white border-orange-500 hover:bg-orange-500',
+        'slot_soft': 'bg-orange-50 border-orange-300 text-orange-950'
+    },
+    'sedikit': {
+        'card': 'border-emerald-400 bg-emerald-50/70',
+        'header': 'bg-emerald-600 text-white',
+        'badge': 'bg-emerald-100 text-emerald-800 border-emerald-300',
+        'dot': 'bg-emerald-500',
+        'slot': 'bg-emerald-500 text-white border-emerald-600 hover:bg-emerald-600',
+        'slot_soft': 'bg-emerald-50 border-emerald-300 text-emerald-950'
+    },
+    'kosong': {
+        'card': 'border-slate-200 bg-white',
+        'header': 'bg-slate-200 text-slate-700',
+        'badge': 'bg-slate-100 text-slate-600 border-slate-200',
+        'dot': 'bg-slate-300',
+        'slot': 'bg-slate-100 text-slate-400 border-dashed border-slate-300 hover:bg-slate-200',
+        'slot_soft': 'bg-slate-50 border-dashed border-slate-300 text-slate-500'
+    }
+} %}
+
+<div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-5">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Pemetaan Gudang GRC</h1>
+        <p class="text-sm text-slate-500 mt-0.5">
+            Denah real-time <strong>Gedung A–G</strong> • <strong>10 Lorong / Gedung</strong> • <strong>2 Baris × 4 Tingkat Palet</strong> (8 slot/lorong).
+        </p>
+    </div>
+
+    <!-- Filter Cari Produk di Peta -->
+    <form method="GET" action="{{ url_for('peta_gudang') }}" class="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="gedung" value="{{ selected_gedung }}">
+        <select name="kode_item" onchange="this.form.submit()"
+                class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
+            <option value="">Sorot Produk GRC di Peta...</option>
+            {% for p in daftar_produk %}
+                <option value="{{ p.kode_item }}" {{ 'selected' if highlight_item == p.kode_item else '' }}>
+                    {{ p.kode_item }} — {{ p.nama_produk }}
+                </option>
+            {% endfor %}
+        </select>
+        {% if highlight_item %}
+            <a href="{{ url_for('peta_gudang', gedung=selected_gedung) }}"
+               class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-600 hover:bg-slate-100">Reset</a>
+        {% endif %}
+        {% if can_scan_barcode %}
+        <a href="{{ url_for('scan_barcode') }}"
+           class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/></svg>
+            Scan Barcode
+        </a>
+        {% endif %}
+    </form>
+</div>
+
+<!-- Legenda Kode Warna & Ringkasan Global -->
+<div class="bg-white rounded-xl border border-slate-200 p-4 mb-5 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-2.5 text-xs font-semibold">
+        <span class="text-slate-500 uppercase tracking-wider text-[11px]">Kode Warna (1 Palet = 165 lbr • Superpanel = 30 lbr):</span>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-100 text-red-800 border border-red-200">
+            <span class="w-2.5 h-2.5 rounded-full bg-red-600"></span> Merah: Penuh (≥80%)
+        </span>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-orange-100 text-orange-800 border border-orange-200">
+            <span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span> Oranye: Sedang (40–79%)
+        </span>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span> Hijau: Sedikit (1–39%)
+        </span>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-300 border-dashed">
+            <span class="w-2.5 h-2.5 rounded-full bg-slate-300"></span> Kosong (0%)
+        </span>
+    </div>
+    <div class="text-xs text-slate-600 font-medium whitespace-nowrap">
+        Terisi: <strong class="text-slate-900">{{ ringkasan.total_palet }} / {{ ringkasan.total_slot }}</strong> palet ({{ ringkasan.slot_terisi }} slot)
+    </div>
+</div>
+
+<!-- Tab 7 Gedung (A - G) -->
+<div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 mb-6">
+    {% for g in gedung_list %}
+    {% set c = color_map[g.status] %}
+    {% set active = (g.gedung == selected_gedung) %}
+    <a href="{{ url_for('peta_gudang', gedung=g.gedung, kode_item=highlight_item) }}"
+       class="rounded-xl p-3 border transition block relative
+              {{ 'ring-2 ring-blue-600 border-blue-600 bg-blue-50/50 shadow-sm' if active else 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50' }}">
+        <div class="flex items-center justify-between mb-1">
+            <span class="font-bold text-sm {{ 'text-blue-900' if active else 'text-slate-900' }}">Gedung {{ g.gedung }}</span>
+            <span class="w-2.5 h-2.5 rounded-full {{ c.dot }}" title="{{ g.status_label }}"></span>
+        </div>
+        <div class="text-xs font-semibold text-slate-700">{{ g.terisi }} / {{ g.kapasitas }} slot</div>
+        <div class="text-[11px] text-slate-500">{{ "{:,}".format(g.total_lembar) }} lbr</div>
+        {% if g.match_count > 0 %}
+            <span class="mt-1.5 inline-block px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold">
+                {{ g.match_count }} cocok
+            </span>
+        {% endif %}
+    </a>
+    {% endfor %}
+</div>
+
+<!-- Header Gedung Aktif -->
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+    <div class="flex items-center gap-2.5">
+        <h2 class="text-lg font-bold text-slate-900">Denah Gedung {{ gedung_aktif.gedung }} (Lorong 1 – 10)</h2>
+        {% set gc = color_map[gedung_aktif.status] %}
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold border {{ gc.badge }}">
+            {{ gedung_aktif.status_label }} • {{ gedung_aktif.terisi }}/{{ gedung_aktif.kapasitas }} Slot
+        </span>
+    </div>
+    <p class="text-xs text-slate-500">Klik kartu <strong>Lorong</strong> atau kotak slot untuk melihat detail <strong>2 Baris × 4 Tingkat Palet</strong> &amp; cetak barcode.</p>
+</div>
+
+<!-- Grid 10 Lorong Gedung Aktif -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+    {% for l in gedung_aktif.lorong_list %}
+    {% set lc = color_map[l.status] %}
+    <div onclick='openLorongModal({{ l|tojson }})'
+         class="cursor-pointer rounded-xl border-2 overflow-hidden shadow-xs hover:shadow-md transition
+                {{ lc.card }} {{ 'ring-2 ring-blue-600 ring-offset-2' if l.has_match else '' }}">
+        <!-- Header Lorong -->
+        <div class="px-3.5 py-2.5 flex items-center justify-between {{ lc.header }}">
+            <span class="font-bold text-sm">Lorong {{ l.lorong }}</span>
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-black/15">
+                {{ l.status_label }} ({{ l.terisi }}/{{ l.kapasitas }})
+            </span>
+        </div>
+
+        <!-- Mini Visual 4 Tingkat (Atas ke Bawah) x 2 Baris -->
+        <div class="p-3 bg-white/85">
+            <div class="grid grid-cols-2 gap-1.5 text-center text-[10px] font-bold text-slate-500 mb-1">
+                <div>Baris 1</div>
+                <div>Baris 2</div>
+            </div>
+            <div class="space-y-1">
+                {% for t in daftar_tingkat_desc %}
+                <div class="grid grid-cols-2 gap-1.5">
+                    {% for b in daftar_baris %}
+                    {% set slot = l.slots[b ~ '-' ~ t] %}
+                    {% set sc = color_map[slot.status] %}
+                    <div class="rounded border px-1.5 py-1 text-center text-[10px] font-mono font-bold transition relative
+                                {{ sc.slot }} {{ 'ring-2 ring-blue-600 ring-offset-1' if slot.has_match else '' }}"
+                         title="{{ slot.kode_koordinat }} — {{ slot.status_label }} ({{ slot.total_sisa }} unit)">
+                        <span>T{{ t }}</span>
+                        {% if slot.total_sisa > 0 %}
+                            <span class="block text-[9px] font-sans font-semibold opacity-95 truncate">{{ slot.total_sisa }}</span>
+                        {% else %}
+                            <span class="block text-[9px] font-sans font-normal opacity-75">—</span>
+                        {% endif %}
+                        {% if slot.has_fifo1 %}
+                            <span class="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-400 text-amber-950 text-[8px] flex items-center justify-center shadow-xs" title="Prioritas FIFO #1">★</span>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endfor %}
+            </div>
+            <div class="mt-2.5 pt-2 border-t border-slate-200/80 flex items-center justify-between text-[11px] text-slate-600">
+                <span><strong>{{ l.total_palet }}</strong>/8 palet ({{ "{:,}".format(l.total_lembar) }} lbr)</span>
+                <span class="text-blue-600 font-semibold">Detail →</span>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Modal Detail Lorong (4 Tingkat Palet × 2 Baris) -->
+<div id="lorongModal" class="hidden fixed inset-0 z-50 overflow-y-auto">
+    <div class="min-h-full flex items-center justify-center p-3 sm:p-5 bg-slate-900/65 backdrop-blur-xs">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h3 id="modalLorongTitle" class="text-lg font-bold text-slate-900">Detail Lorong</h3>
+                    <p id="modalLorongSubtitle" class="text-xs text-slate-500">4 Tingkat Palet (T4 Atas → T1 Bawah) × 2 Baris</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    {% if can_cetak_barcode %}
+                    <a id="btnCetakBarcodeLorong" href="#" target="_blank"
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 transition">
+                        🖨 Cetak Barcode 8 Slot
+                    </a>
+                    {% endif %}
+                    <button type="button" onclick="closeLorongModal()"
+                            class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-200 hover:text-slate-700">✕</button>
+                </div>
+            </div>
+
+            <div class="p-5 max-h-[75vh] overflow-y-auto">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="modalLorongGrid"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const CAN_MASUK = {{ 'true' if can_masuk else 'false' }};
+    const CAN_KELUAR = {{ 'true' if can_keluar else 'false' }};
+    const CAN_CETAK = {{ 'true' if can_cetak_barcode else 'false' }};
+    const lorongModal = document.getElementById('lorongModal');
+
+    const slotStyle = {
+        penuh:   { wrap: 'bg-red-50 border-red-300',     pill: 'bg-red-600 text-white' },
+        sedang:  { wrap: 'bg-orange-50 border-orange-300', pill: 'bg-orange-500 text-white' },
+        sedikit: { wrap: 'bg-emerald-50 border-emerald-300', pill: 'bg-emerald-600 text-white' },
+        kosong:  { wrap: 'bg-slate-50 border-dashed border-slate-300', pill: 'bg-slate-200 text-slate-600' }
+    };
+
+    function openLorongModal(lorongData) {
+        document.getElementById('modalLorongTitle').textContent =
+            `Gedung ${lorongData.gedung} — Lorong ${lorongData.lorong}`;
+        document.getElementById('modalLorongSubtitle').textContent =
+            `Status: ${lorongData.status_label} (${lorongData.persen}%) • ${lorongData.total_palet} / ${lorongData.kapasitas} palet (${lorongData.terisi} slot aktif, ${lorongData.total_lembar.toLocaleString()} lbr)`;
+        const btnCetak = document.getElementById('btnCetakBarcodeLorong');
+        if (btnCetak) {
+            btnCetak.href = `/barcode/cetak/lokasi/${lorongData.gedung}/${lorongData.lorong}`;
+        }
+
+        const grid = document.getElementById('modalLorongGrid');
+        let html = '';
+
+        for (const baris of [1, 2]) {
+            html += `<div class="space-y-2.5">
+                <div class="text-xs font-bold uppercase tracking-wider text-slate-700 bg-slate-100 px-3 py-1.5 rounded-lg text-center">
+                    Baris ${baris} (Tingkat 4 Atas → Tingkat 1 Dasar)
+                </div>`;
+
+            for (const tingkat of [4, 3, 2, 1]) {
+                const slot = lorongData.slots[`${baris}-${tingkat}`];
+                const st = slotStyle[slot.status] || slotStyle.kosong;
+
+                let batchesHtml = '';
+                if (slot.batches.length === 0) {
+                    batchesHtml = `<div class="text-xs text-slate-400 italic py-1">Slot palet kosong — siap diisi.</div>`;
+                } else {
+                    batchesHtml = slot.batches.map(b => `
+                        <div class="bg-white/90 rounded-lg border border-slate-200 p-2 text-xs space-y-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-mono font-bold text-blue-700">${b.no_batch}</span>
+                                ${b.prioritas_fifo === 1
+                                    ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">★ FIFO #1</span>'
+                                    : `<span class="text-[10px] text-slate-500">FIFO #${b.prioritas_fifo}</span>`
+                                }
+                            </div>
+                            <div class="font-semibold text-slate-900">${b.nama_produk} <span class="font-mono text-[11px] text-slate-500">(${b.kode_item})</span></div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                                <span>Masuk: ${b.tanggal_masuk}</span>
+                                <span class="font-bold text-slate-900">${b.sisa_stok.toLocaleString()} / ${b.isi_per_palet} ${b.satuan} (${b.ekivalen_palet} palet)</span>
+                            </div>
+                            <div class="pt-1 flex flex-wrap gap-1.5">
+                                ${CAN_CETAK ? `<a href="/barcode/cetak/batch/${b.id}" target="_blank"
+                                   class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[10px]">
+                                    🖨 Cetak Label
+                                </a>` : ''}
+                                ${CAN_KELUAR ? `<a href="/keluar?kode_item=${encodeURIComponent(b.kode_item)}"
+                                   class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 font-semibold text-[10px]">
+                                    → Keluarkan
+                                </a>` : ''}
+                            </div>
+                        </div>
+                    `).join('');
+                }
+
+                const isiUrl = `/masuk?gedung=${lorongData.gedung}&lorong=${lorongData.lorong}&baris=${baris}&tingkat=${tingkat}`;
+                html += `
+                    <div class="rounded-xl border p-3 space-y-2 ${st.wrap} ${slot.has_match ? 'ring-2 ring-blue-600' : ''}">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="font-mono font-bold text-xs text-slate-900">B${baris} / Tingkat ${tingkat}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${st.pill}">
+                                    ${slot.status_label}${slot.persen ? ` (${slot.persen}%)` : ''}
+                                </span>
+                            </div>
+                            ${CAN_MASUK ? `<a href="${isiUrl}" class="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold transition">+ Isi Slot</a>` : ''}
+                        </div>
+                        ${batchesHtml}
+                    </div>
+                `;
+            }
+
+            html += `</div>`;
+        }
+
+        grid.innerHTML = html;
+        lorongModal.classList.remove('hidden');
+    }
+
+    function closeLorongModal() {
+        lorongModal.classList.add('hidden');
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !lorongModal.classList.contains('hidden')) closeLorongModal();
+    });
+</script>
+{% endblock %}

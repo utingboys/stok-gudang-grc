@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+{% block title %}Kelola Pengguna{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Kelola Pengguna (Admin &amp; User)</h1>
+        <p class="text-sm text-slate-500 mt-0.5">Atur akun login, hak akses role, status aktif, dan reset password untuk tim gudang.</p>
+    </div>
+    <button type="button" onclick="openAddUserModal()"
+            class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-xs transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+        Tambah Pengguna
+    </button>
+</div>
+
+<!-- Ringkasan Hak Akses -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+    <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4">
+        <div class="flex items-center gap-2 mb-1.5">
+            <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-600 text-white">ADMIN</span>
+            <span class="text-sm font-bold text-indigo-950">Akses Penuh</span>
+        </div>
+        <p class="text-xs text-indigo-900 leading-relaxed">
+            Kelola Master Produk GRC, Barang Masuk, Barang Keluar (FIFO), Laporan &amp; Export, serta Kelola Pengguna.
+        </p>
+    </div>
+    <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4">
+        <div class="flex items-center gap-2 mb-1.5">
+            <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-600 text-white">OP. MASUK</span>
+            <span class="text-sm font-bold text-emerald-950">Operator 1 (Inbound)</span>
+        </div>
+        <p class="text-xs text-emerald-900 leading-relaxed">
+            Input <strong>Barang Masuk</strong> &amp; <strong>Cetak Label QR/Barcode</strong> untuk ditempel di palet (tidak bisa scan keluar, tidak bisa Barang Keluar/edit Master).
+        </p>
+    </div>
+    <div class="bg-rose-50/70 border border-rose-200 rounded-xl p-4">
+        <div class="flex items-center gap-2 mb-1.5">
+            <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-600 text-white">OP. KELUAR</span>
+            <span class="text-sm font-bold text-rose-950">Operator 2 (Outbound)</span>
+        </div>
+        <p class="text-xs text-rose-900 leading-relaxed">
+            <strong>Scan QR/Barcode</strong> (cek FIFO) &amp; input <strong>Barang Keluar (FIFO)</strong> (tidak bisa cetak label, tidak bisa Barang Masuk/edit Master).
+        </p>
+    </div>
+</div>
+
+<!-- Tabel Daftar Pengguna -->
+<div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                <tr>
+                    <th class="px-4 py-3 text-left">Username</th>
+                    <th class="px-4 py-3 text-left">Nama Lengkap</th>
+                    <th class="px-4 py-3 text-center">Role</th>
+                    <th class="px-4 py-3 text-center">Status</th>
+                    <th class="px-4 py-3 text-right">Aksi</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for u in users %}
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="px-4 py-3 font-mono font-bold text-slate-900 whitespace-nowrap">
+                        {{ u.username }}
+                        {% if u.id == current_user.id %}
+                            <span class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold bg-blue-100 text-blue-700">Anda</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 font-medium text-slate-800">{{ u.nama_lengkap }}</td>
+                    <td class="px-4 py-3 text-center whitespace-nowrap">
+                        {% if u.role == 'admin' %}
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">ADMIN</span>
+                        {% elif u.role == 'operator_masuk' %}
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">OPERATOR MASUK</span>
+                        {% else %}
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200">OPERATOR KELUAR</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-center whitespace-nowrap">
+                        {% if u.is_active %}
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">Aktif</span>
+                        {% else %}
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-600">Nonaktif</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1.5">
+                            <button type="button"
+                                    onclick='openEditUserModal({{ {
+                                        "id": u.id,
+                                        "username": u.username,
+                                        "nama_lengkap": u.nama_lengkap,
+                                        "role": u.role,
+                                        "is_active": u.is_active
+                                    }|tojson }})'
+                                    class="px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-700 transition">
+                                Edit / Reset Pass
+                            </button>
+                            {% if u.id != current_user.id %}
+                            <form method="POST" action="{{ url_for('hapus_pengguna', user_id=u.id) }}"
+                                  onsubmit="return confirm('Yakin ingin menghapus akun {{ u.username }}?');"
+                                  class="inline">
+                                <button type="submit"
+                                        class="px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 transition">
+                                    Hapus
+                                </button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal Tambah Pengguna -->
+<div id="addUserModal" class="hidden fixed inset-0 z-50 overflow-y-auto">
+    <div class="min-h-full flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <h3 class="text-base font-bold text-slate-900">Tambah Pengguna Baru</h3>
+                <button type="button" onclick="closeUserModals()" class="text-slate-400 hover:text-slate-700">✕</button>
+            </div>
+            <form method="POST" action="{{ url_for('tambah_pengguna') }}" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Username *</label>
+                    <input type="text" name="username" required minlength="3" placeholder="contoh: budi_gudang"
+                           class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono lowercase focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap *</label>
+                    <input type="text" name="nama_lengkap" required placeholder="Contoh: Budi Santoso"
+                           class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Role *</label>
+                        <select name="role" required
+                                class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
+                            <option value="operator_masuk">Operator Barang Masuk</option>
+                            <option value="operator_keluar">Operator Barang Keluar</option>
+                            <option value="admin">Admin</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Password Awal *</label>
+                        <input type="password" name="password" required minlength="4" placeholder="Min. 4 karakter"
+                               class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
+                    </div>
+                </div>
+                <div class="pt-3 flex justify-end gap-2 border-t border-slate-100">
+                    <button type="button" onclick="closeUserModals()" class="px-4 py-2 rounded-lg border border-slate-300 text-sm text-slate-700 hover:bg-slate-50">Batal</button>
+                    <button type="submit" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Buat Akun</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Edit Pengguna -->
+<div id="editUserModal" class="hidden fixed inset-0 z-50 overflow-y-auto">
+    <div class="min-h-full flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <h3 id="editUserTitle" class="text-base font-bold text-slate-900">Edit Pengguna</h3>
+                <button type="button" onclick="closeUserModals()" class="text-slate-400 hover:text-slate-700">✕</button>
+            </div>
+            <form id="editUserForm" method="POST" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap *</label>
+                    <input type="text" name="nama_lengkap" id="e_nama_lengkap" required
+                           class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Role *</label>
+                        <select name="role" id="e_role" required
+                                class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
+                            <option value="operator_masuk">Operator Barang Masuk</option>
+                            <option value="operator_keluar">Operator Barang Keluar</option>
+                            <option value="admin">Admin</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Status Akun *</label>
+                        <select name="is_active" id="e_is_active" required
+                                class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
+                            <option value="1">Aktif</option>
+                            <option value="0">Nonaktif</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Reset Password Baru (Opsional)</label>
+                    <input type="password" name="password_baru" id="e_password_baru" minlength="4"
+                           placeholder="Kosongkan jika tidak ingin mengubah password"
+                           class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
+                </div>
+                <div class="pt-3 flex justify-end gap-2 border-t border-slate-100">
+                    <button type="button" onclick="closeUserModals()" class="px-4 py-2 rounded-lg border border-slate-300 text-sm text-slate-700 hover:bg-slate-50">Batal</button>
+                    <button type="submit" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Simpan Perubahan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const addModal = document.getElementById('addUserModal');
+    const editModal = document.getElementById('editUserModal');
+
+    function openAddUserModal() {
+        addModal.classList.remove('hidden');
+    }
+
+    function openEditUserModal(u) {
+        document.getElementById('editUserTitle').textContent = 'Edit Akun — ' + u.username;
+        document.getElementById('editUserForm').action = '/pengguna/edit/' + u.id;
+        document.getElementById('e_nama_lengkap').value = u.nama_lengkap;
+        document.getElementById('e_role').value = u.role;
+        document.getElementById('e_is_active').value = String(u.is_active);
+        document.getElementById('e_password_baru').value = '';
+        editModal.classList.remove('hidden');
+    }
+
+    function closeUserModals() {
+        addModal.classList.add('hidden');
+        editModal.classList.add('hidden');
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeUserModals();
+    });
+</script>
+{% endblock %}

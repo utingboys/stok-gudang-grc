@@ -1,0 +1,363 @@
+{% extends "base.html" %}
+{% block title %}Transaksi Barang Keluar (FIFO){% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h1 class="text-2xl font-bold text-slate-900">Transaksi Barang Keluar (Metode FIFO)</h1>
+    <p class="text-sm text-slate-500 mt-0.5">Sistem otomatis memotong sisa stok dari <strong>batch paling lama terlebih dahulu</strong> dan menyimpan jejak batch pada setiap Surat Jalan.</p>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <!-- Form Input Barang Keluar -->
+    <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-5 py-4 bg-rose-50 border-b border-rose-200 flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-lg bg-rose-600 text-white flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7"/></svg>
+            </span>
+            <div>
+                <h2 class="text-base font-bold text-rose-950">Form Pengeluaran Stok (FIFO)</h2>
+                <p class="text-xs text-rose-700">Otomatis lintas batch jika melebihi batch tertua</p>
+            </div>
+        </div>
+
+        <!-- Bar Scan QR / Barcode Cepat + Verifikasi FIFO (Operator 2 & Admin) -->
+        <div class="px-5 pt-4 pb-3 bg-slate-50 border-b border-slate-200 space-y-2.5">
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                Scan QR / Barcode Label Palet (Verifikasi FIFO)
+            </label>
+            <div class="flex gap-1.5">
+                <input type="text" id="quickScanKeluar" placeholder="Scan LOT-... / GRC-..."
+                       onkeydown="if(event.key==='Enter'){event.preventDefault(); handleQuickScanKeluar(this.value);}"
+                       class="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono uppercase focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 outline-none">
+                <button type="button" onclick="handleQuickScanKeluar(document.getElementById('quickScanKeluar').value)"
+                        class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+                    Cek
+                </button>
+                <button type="button" id="btnCamKeluar" onclick="toggleCameraKeluar()"
+                        title="Buka Kamera Live"
+                        class="px-2.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shrink-0">
+                    📷
+                </button>
+                <label class="px-2.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer shrink-0"
+                       title="Foto QR / Barcode dari kamera HP">
+                    📸
+                    <input type="file" accept="image/*" capture="environment" class="hidden" onchange="scanPhotoKeluar(this)">
+                </label>
+            </div>
+            <div id="camKeluarWrap" class="hidden rounded-lg overflow-hidden border border-slate-300 bg-black relative">
+                <video id="liveVideoKeluar" class="w-full max-h-60 object-cover" autoplay muted playsinline></video>
+                <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <div class="w-40 h-40 border-2 border-emerald-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]"></div>
+                </div>
+            </div>
+            <div id="fifoScanAlert" class="hidden rounded-lg px-3 py-2 text-xs font-medium border"></div>
+        </div>
+
+        <form method="POST" action="{{ url_for('barang_keluar') }}" id="keluarForm" class="p-5 space-y-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal Keluar *</label>
+                <input type="date" name="tanggal_keluar" value="{{ today_iso }}" required
+                       class="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 outline-none">
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Pilih Item GRC (Total Stok Tersedia) *</label>
+                <select name="kode_item" id="kode_item" required onchange="updateFifoPreview()"
+                        class="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm bg-white focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 outline-none">
+                    <option value="">-- Pilih Item GRC --</option>
+                    {% for p in produk_list %}
+                        <option value="{{ p.kode_item }}"
+                                data-stok="{{ p.total_stok }}"
+                                data-satuan="{{ p.satuan }}"
+                                data-nama="{{ p.nama_produk }}"
+                                {{ 'selected' if preselected_kode == p.kode_item else '' }}>
+                            {{ p.kode_item }} — {{ p.nama_produk }} (Tersedia: {{ "{:,}".format(p.total_stok) }} {{ p.satuan }})
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah Keluar *</label>
+                    <input type="number" name="jumlah_keluar" id="jumlah_keluar" min="1" required
+                           oninput="updateFifoPreview()" placeholder="Contoh: 50"
+                           class="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm font-semibold focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 outline-none">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">No. Surat Jalan *</label>
+                    <input type="text" name="no_surat_jalan" required placeholder="Contoh: SJ/GRC/2026/005"
+                           class="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm font-mono uppercase focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 outline-none">
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Tujuan / Keterangan</label>
+                <textarea name="tujuan_keterangan" rows="2" placeholder="Nama proyek, toko bangunan, atau nomor kendaraan pengiriman"
+                          class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 outline-none"></textarea>
+            </div>
+
+            <!-- Kotak Simulasi FIFO Otomatis -->
+            <div id="fifoPreviewBox" class="hidden rounded-xl border p-3.5 text-xs space-y-2">
+                <div id="fifoPreviewHeader" class="font-bold flex items-center justify-between"></div>
+                <div id="fifoPreviewBody" class="space-y-1.5"></div>
+            </div>
+
+            <button type="submit" id="submitKeluarBtn"
+                    class="w-full py-2.5 px-4 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm shadow-xs transition">
+                Proses Barang Keluar (FIFO)
+            </button>
+        </form>
+    </div>
+
+    <!-- Riwayat Barang Keluar + Trace Batch FIFO -->
+    <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div>
+                <h2 class="text-base font-bold text-slate-900">Riwayat Barang Keluar &amp; Jejak Batch FIFO</h2>
+                <p class="text-xs text-slate-500">Setiap Surat Jalan mencatat rincian batch yang terpotong.</p>
+            </div>
+            <a href="{{ url_for('laporan', jenis='keluar') }}" class="text-xs font-semibold text-blue-600 hover:underline">
+                Lihat Semua →
+            </a>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                    <tr>
+                        <th class="px-4 py-3 text-left">Tanggal &amp; SJ</th>
+                        <th class="px-4 py-3 text-left">Produk &amp; Tujuan</th>
+                        <th class="px-4 py-3 text-right">Qty Keluar</th>
+                        <th class="px-4 py-3 text-left">Detail Pemotongan Batch (FIFO)</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for k in riwayat_keluar %}
+                    {% set details = detail_fifo_map.get(k.id, []) %}
+                    <tr class="hover:bg-slate-50 transition align-top">
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            <div class="font-medium text-slate-900">{{ k.tanggal_keluar }}</div>
+                            <div class="font-mono text-xs font-bold text-rose-700 mt-0.5">{{ k.no_surat_jalan }}</div>
+                        </td>
+                        <td class="px-4 py-3">
+                            <div class="font-semibold text-slate-900">{{ k.nama_produk }}</div>
+                            <div class="text-xs text-slate-500 font-mono">{{ k.kode_item }}</div>
+                            {% if k.tujuan_keterangan %}
+                                <div class="text-xs text-slate-600 mt-1">{{ k.tujuan_keterangan }}</div>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-right font-bold text-rose-700 whitespace-nowrap">
+                            -{{ "{:,}".format(k.jumlah_keluar) }}
+                            <span class="text-xs font-normal text-slate-500 block">{{ k.satuan }}</span>
+                        </td>
+                        <td class="px-4 py-3">
+                            <div class="space-y-1">
+                                {% for d in details %}
+                                <div class="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs">
+                                    <span class="font-mono font-bold text-blue-700">{{ d.no_batch }}</span>
+                                    <span class="text-slate-500">({{ d.tanggal_masuk }}, {{ d.lokasi_blok }})</span>
+                                    <span class="font-bold text-slate-900">= {{ "{:,}".format(d.jumlah_diambil) }}</span>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" class="px-4 py-10 text-center text-slate-500">Belum ada transaksi barang keluar.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/jsQR.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/html5-qrcode.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/scanner.js') }}?v=2"></script>
+<script>
+    const batchesByItem = {{ batches_by_item|tojson }};
+
+    function showFifoScanAlert(html, tone) {
+        const el = document.getElementById('fifoScanAlert');
+        el.innerHTML = html;
+        el.className = 'rounded-lg px-3 py-2 text-xs font-medium border ' + (
+            tone === 'ok'
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                : tone === 'warn'
+                ? 'bg-red-50 border-red-300 text-red-900'
+                : 'bg-blue-50 border-blue-200 text-blue-900'
+        );
+        el.classList.remove('hidden');
+    }
+
+    async function handleQuickScanKeluar(rawCode) {
+        const code = (rawCode || '').trim().toUpperCase();
+        if (!code) return;
+        try {
+            const resp = await fetch(`/api/barcode/lookup?code=${encodeURIComponent(code)}`);
+            const data = await resp.json();
+            if (!data.found) {
+                showFifoScanAlert(`⚠ ${data.message || 'Kode barcode tidak ditemukan.'}`, 'warn');
+                return;
+            }
+            if (data.type === 'batch') {
+                document.getElementById('kode_item').value = data.produk.kode_item;
+                updateFifoPreview();
+                if (data.batch.sisa_stok <= 0) {
+                    showFifoScanAlert(`⚠ Batch <strong>${data.batch.no_batch}</strong> sudah HABIS (0 unit).`, 'warn');
+                } else if (data.fifo.is_oldest) {
+                    showFifoScanAlert(
+                        `<strong>✓ SESUAI FIFO #1!</strong> Batch <strong>${data.batch.no_batch}</strong> (${data.batch.lokasi_blok}) adalah batch tertua dan siap dikeluarkan.`,
+                        'ok'
+                    );
+                } else if (data.fifo.oldest_batch) {
+                    const o = data.fifo.oldest_batch;
+                    showFifoScanAlert(
+                        `<strong>⚠ BUKAN PRIORITAS FIFO #1!</strong> Batch <strong>${data.batch.no_batch}</strong> lebih baru. Keluarkan dulu batch tertua: <strong>${o.no_batch}</strong> di <strong>${o.lokasi_blok}</strong> (Tgl ${o.tanggal_masuk}, Sisa ${o.sisa_stok}).`,
+                        'warn'
+                    );
+                }
+            } else if (data.type === 'produk') {
+                document.getElementById('kode_item').value = data.produk.kode_item;
+                updateFifoPreview();
+                showFifoScanAlert(`✓ Item dipilih: <strong>${data.produk.kode_item} — ${data.produk.nama_produk}</strong> (Tersedia: ${data.produk.total_stok} ${data.produk.satuan}).`, 'info');
+            } else {
+                showFifoScanAlert(`Info: Kode ${code} adalah koordinat slot lokasi, bukan item/batch.`, 'info');
+            }
+            document.getElementById('quickScanKeluar').value = '';
+        } catch (e) {
+            showFifoScanAlert('Gagal memproses scan barcode.', 'warn');
+        }
+    }
+
+    const liveCamKeluar = GRCScanner.createLiveCameraController(
+        document.getElementById('liveVideoKeluar'),
+        async (decoded) => {
+            document.getElementById('camKeluarWrap').classList.add('hidden');
+            document.getElementById('btnCamKeluar').textContent = '📷';
+            await handleQuickScanKeluar(decoded);
+        },
+        (errMsg) => {
+            document.getElementById('camKeluarWrap').classList.add('hidden');
+            document.getElementById('btnCamKeluar').textContent = '📷';
+            showFifoScanAlert(errMsg, 'warn');
+        }
+    );
+
+    async function toggleCameraKeluar() {
+        const wrap = document.getElementById('camKeluarWrap');
+        const btn = document.getElementById('btnCamKeluar');
+        if (liveCamKeluar.isActive()) {
+            await liveCamKeluar.stop();
+            wrap.classList.add('hidden');
+            btn.textContent = '📷';
+            return;
+        }
+        wrap.classList.remove('hidden');
+        btn.textContent = '⏹';
+        showFifoScanAlert('Membuka kamera live — arahkan ke kotak QR Code pada label.', 'info');
+        await liveCamKeluar.start();
+    }
+
+    async function scanPhotoKeluar(input) {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        showFifoScanAlert('Memindai foto QR / Barcode secara lokal di perangkat...', 'info');
+        try {
+            const res = await GRCScanner.decodePhotoFile(file);
+            if (!res || !res.code) {
+                showFifoScanAlert('QR / Barcode tidak terbaca dari foto. Fokuskan dekat ke kotak QR Code dengan cahaya terang.', 'warn');
+                return;
+            }
+            GRCScanner.playBeep();
+            await handleQuickScanKeluar(res.code);
+        } catch (e) {
+            showFifoScanAlert('Gagal memproses foto. Coba ambil foto ulang lebih jelas.', 'warn');
+        } finally {
+            input.value = '';
+        }
+    }
+
+    function updateFifoPreview() {
+        const select = document.getElementById('kode_item');
+        const qtyInput = document.getElementById('jumlah_keluar');
+        const box = document.getElementById('fifoPreviewBox');
+        const header = document.getElementById('fifoPreviewHeader');
+        const body = document.getElementById('fifoPreviewBody');
+
+        const kode = select.value;
+        const qty = parseInt(qtyInput.value, 10);
+
+        if (!kode) {
+            box.classList.add('hidden');
+            return;
+        }
+
+        const opt = select.options[select.selectedIndex];
+        const totalStok = parseInt(opt.dataset.stok || '0', 10);
+        const satuan = opt.dataset.satuan || 'Lembar';
+        const batches = batchesByItem[kode] || [];
+
+        box.classList.remove('hidden', 'bg-red-50', 'border-red-300', 'text-red-900', 'bg-blue-50', 'border-blue-200', 'text-blue-900', 'bg-amber-50', 'border-amber-200', 'text-amber-900');
+
+        if (!qty || qty <= 0) {
+            box.classList.add('bg-blue-50', 'border-blue-200', 'text-blue-900');
+            header.innerHTML = `<span>Antrean Batch Aktif (${batches.length} batch)</span><span>Total: ${totalStok.toLocaleString()} ${satuan}</span>`;
+            if (batches.length === 0) {
+                body.innerHTML = `<div class="text-red-700 font-semibold">Stok item ini sedang kosong (0 ${satuan}).</div>`;
+            } else {
+                body.innerHTML = batches.map((b, idx) =>
+                    `<div class="flex justify-between items-center bg-white/80 px-2.5 py-1.5 rounded border border-blue-100">
+                        <span><strong>#${idx + 1} ${b.no_batch}</strong> • ${b.tanggal_masuk} • ${b.lokasi_blok}</span>
+                        <span class="font-bold">Sisa: ${b.sisa_stok.toLocaleString()}</span>
+                    </div>`
+                ).join('');
+            }
+            return;
+        }
+
+        if (qty > totalStok) {
+            box.classList.add('bg-red-50', 'border-red-300', 'text-red-900');
+            header.innerHTML = `<span>⚠ Stok Tidak Mencukupi!</span><span>Tersedia: ${totalStok.toLocaleString()} ${satuan}</span>`;
+            body.innerHTML = `<p>Jumlah keluar (<strong>${qty.toLocaleString()} ${satuan}</strong>) melebihi total stok tersedia. Transaksi akan ditolak oleh sistem.</p>`;
+            return;
+        }
+
+        // Simulasikan pemotongan FIFO secara urutan batch tertua
+        box.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-950');
+        header.innerHTML = `<span>Simulasi Pemotongan FIFO Otomatis</span><span>Total Diambil: ${qty.toLocaleString()} ${satuan}</span>`;
+
+        let sisa = qty;
+        const rows = [];
+        for (const b of batches) {
+            if (sisa <= 0) break;
+            const ambil = Math.min(sisa, b.sisa_stok);
+            const sisaSetelah = b.sisa_stok - ambil;
+            rows.push(
+                `<div class="flex justify-between items-center bg-white px-2.5 py-1.5 rounded border border-amber-200">
+                    <div>
+                        <span class="font-mono font-bold text-blue-700">${b.no_batch}</span>
+                        <span class="text-slate-500"> (${b.tanggal_masuk} • ${b.lokasi_blok})</span>
+                    </div>
+                    <div class="text-right">
+                        <span class="font-bold text-rose-700">-${ambil.toLocaleString()}</span>
+                        <span class="text-slate-500"> (sisa ${sisaSetelah.toLocaleString()})</span>
+                    </div>
+                </div>`
+            );
+            sisa -= ambil;
+        }
+        body.innerHTML = rows.join('');
+    }
+
+    if (document.getElementById('kode_item').value) {
+        updateFifoPreview();
+    }
+</script>
+{% endblock %}

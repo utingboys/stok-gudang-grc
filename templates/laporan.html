@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+{% block title %}Laporan &amp; Export Data{% endblock %}
+
+{% block content %}
+<div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Laporan &amp; Export Data</h1>
+        <p class="text-sm text-slate-500 mt-0.5">Filter riwayat barang masuk &amp; keluar (lengkap dengan jejak batch FIFO), serta unduh laporan ke Excel (.xlsx) atau CSV.</p>
+    </div>
+
+    <!-- Tombol Export -->
+    <div class="flex flex-wrap gap-2">
+        <a href="{{ url_for('export_stok_xlsx', q=q) }}"
+           class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            Stok Terkini (.xlsx)
+        </a>
+        <a href="{{ url_for('export_stok_csv', q=q) }}"
+           class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition">
+            Stok Terkini (.csv)
+        </a>
+        <a href="{{ url_for('export_transaksi_xlsx', tanggal_mulai=tanggal_mulai, tanggal_selesai=tanggal_selesai, q=q, jenis=jenis) }}"
+           class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            Riwayat Transaksi (.xlsx)
+        </a>
+        <a href="{{ url_for('export_transaksi_csv', tanggal_mulai=tanggal_mulai, tanggal_selesai=tanggal_selesai, q=q, jenis=jenis) }}"
+           class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold transition">
+            Riwayat Transaksi (.csv)
+        </a>
+    </div>
+</div>
+
+<!-- Panel Filter -->
+<div class="bg-white rounded-xl border border-slate-200 p-4 mb-6 shadow-xs">
+    <form method="GET" action="{{ url_for('laporan') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+        <div class="lg:col-span-3">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Tanggal Mulai</label>
+            <input type="date" name="tanggal_mulai" value="{{ tanggal_mulai }}"
+                   class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
+        </div>
+        <div class="lg:col-span-3">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Tanggal Selesai</label>
+            <input type="date" name="tanggal_selesai" value="{{ tanggal_selesai }}"
+                   class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
+        </div>
+        <div class="lg:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Jenis Transaksi</label>
+            <select name="jenis"
+                    class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
+                <option value="semua" {{ 'selected' if jenis == 'semua' else '' }}>Semua</option>
+                <option value="masuk" {{ 'selected' if jenis == 'masuk' else '' }}>Barang Masuk</option>
+                <option value="keluar" {{ 'selected' if jenis == 'keluar' else '' }}>Barang Keluar</option>
+            </select>
+        </div>
+        <div class="lg:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Cari Kode / Nama / Gedung</label>
+            <input type="text" name="q" value="{{ q }}" placeholder="GRC / Batch / Gedung..."
+                   class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
+        </div>
+        <div class="lg:col-span-2 flex gap-2">
+            <button type="submit" class="flex-1 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition">
+                Terapkan
+            </button>
+            <a href="{{ url_for('laporan') }}" class="px-3 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-600 hover:bg-slate-50">
+                Reset
+            </a>
+        </div>
+    </form>
+</div>
+
+<!-- Ringkasan Filter -->
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+    <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+        <div class="text-xs font-semibold text-slate-500 uppercase">Item Ditampilkan</div>
+        <div class="mt-1 text-2xl font-bold text-slate-900">{{ stok_terkini|length }} <span class="text-xs font-normal text-slate-500">jenis GRC</span></div>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+        <div class="text-xs font-semibold text-slate-500 uppercase">Total Masuk (Terfilter)</div>
+        <div class="mt-1 text-2xl font-bold text-emerald-700">+{{ "{:,}".format(total_qty_masuk) }} <span class="text-xs font-normal text-slate-500">({{ riwayat_masuk|length }} transaksi)</span></div>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+        <div class="text-xs font-semibold text-slate-500 uppercase">Total Keluar (Terfilter)</div>
+        <div class="mt-1 text-2xl font-bold text-rose-700">-{{ "{:,}".format(total_qty_keluar) }} <span class="text-xs font-normal text-slate-500">({{ riwayat_keluar|length }} transaksi)</span></div>
+    </div>
+</div>
+
+<!-- 1. Laporan Stok Terkini -->
+<section class="bg-white rounded-xl border border-slate-200 shadow-xs mb-6 overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 bg-slate-50">
+        <h2 class="text-base font-bold text-slate-900">Ringkasan Stok Terkini</h2>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50/60 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                <tr>
+                    <th class="px-4 py-3 text-left">Kode Item</th>
+                    <th class="px-4 py-3 text-left">Nama Produk</th>
+                    <th class="px-4 py-3 text-left">Spesifikasi</th>
+                    <th class="px-4 py-3 text-right">Total Stok</th>
+                    <th class="px-4 py-3 text-right">Stok Min</th>
+                    <th class="px-4 py-3 text-center">Batch Aktif</th>
+                    <th class="px-4 py-3 text-center">Status</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for s in stok_terkini %}
+                {% set low = s.total_stok <= s.stok_minimum %}
+                <tr class="{{ 'bg-red-50/30' if low else 'hover:bg-slate-50' }}">
+                    <td class="px-4 py-3 font-mono font-bold text-blue-700 whitespace-nowrap">{{ s.kode_item }}</td>
+                    <td class="px-4 py-3 font-semibold text-slate-900">{{ s.nama_produk }}</td>
+                    <td class="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">{{ s.ukuran }} • {{ format_ketebalan(s.ketebalan) }} mm</td>
+                    <td class="px-4 py-3 text-right font-bold {{ 'text-red-700' if low else 'text-slate-900' }} whitespace-nowrap">
+                        {{ "{:,}".format(s.total_stok) }} {{ s.satuan }}
+                    </td>
+                    <td class="px-4 py-3 text-right text-slate-600 whitespace-nowrap">{{ "{:,}".format(s.stok_minimum) }} {{ s.satuan }}</td>
+                    <td class="px-4 py-3 text-center text-slate-700 whitespace-nowrap">
+                        {{ s.jumlah_batch_aktif }} batch
+                        {% if s.tanggal_batch_tertua %}
+                            <span class="block text-[11px] text-slate-500">Tertua: {{ s.tanggal_batch_tertua }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-center whitespace-nowrap">
+                        {% if low %}
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800 border border-red-200">Perlu Restock</span>
+                        {% else %}
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Aman</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="px-4 py-8 text-center text-slate-500">Tidak ada data produk sesuai filter.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- 2. Riwayat Barang Masuk -->
+{% if jenis in ('semua', 'masuk') %}
+<section class="bg-white rounded-xl border border-slate-200 shadow-xs mb-6 overflow-hidden">
+    <div class="px-5 py-4 border-b border-emerald-200 bg-emerald-50/70 flex items-center justify-between">
+        <h2 class="text-base font-bold text-emerald-950">Riwayat Transaksi Barang Masuk ({{ riwayat_masuk|length }})</h2>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                <tr>
+                    <th class="px-4 py-3 text-left">Tanggal</th>
+                    <th class="px-4 py-3 text-left">Kode &amp; Produk</th>
+                    <th class="px-4 py-3 text-left">No. Batch</th>
+                    <th class="px-4 py-3 text-left">Koordinat Lokasi</th>
+                    <th class="px-4 py-3 text-right">Masuk</th>
+                    <th class="px-4 py-3 text-right">Sisa Stok</th>
+                    <th class="px-4 py-3 text-left">Keterangan</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for m in riwayat_masuk %}
+                <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-3 whitespace-nowrap font-medium text-slate-900">{{ m.tanggal_masuk }}</td>
+                    <td class="px-4 py-3">
+                        <div class="font-semibold text-slate-900">{{ m.nama_produk }}</div>
+                        <div class="text-xs text-slate-500 font-mono">{{ m.kode_item }}</div>
+                    </td>
+                    <td class="px-4 py-3 font-mono text-xs font-bold text-blue-700 whitespace-nowrap">{{ m.no_batch }}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-slate-700">{{ m.lokasi_blok }}</td>
+                    <td class="px-4 py-3 text-right font-bold text-emerald-700 whitespace-nowrap">+{{ "{:,}".format(m.jumlah_masuk) }} {{ m.satuan }}</td>
+                    <td class="px-4 py-3 text-right font-semibold text-slate-800 whitespace-nowrap">{{ "{:,}".format(m.sisa_stok) }} {{ m.satuan }}</td>
+                    <td class="px-4 py-3 text-xs text-slate-600">
+                        {{ m.keterangan or '-' }}
+                        {% if m.operator %}
+                            <span class="block text-[10px] font-mono text-slate-400 mt-0.5">Oleh: @{{ m.operator }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="px-4 py-8 text-center text-slate-500">Tidak ada riwayat barang masuk pada filter ini.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<!-- 3. Riwayat Barang Keluar -->
+{% if jenis in ('semua', 'keluar') %}
+<section class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+    <div class="px-5 py-4 border-b border-rose-200 bg-rose-50/70 flex items-center justify-between">
+        <h2 class="text-base font-bold text-rose-950">Riwayat Transaksi Barang Keluar — Trace FIFO ({{ riwayat_keluar|length }})</h2>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                <tr>
+                    <th class="px-4 py-3 text-left">Tanggal</th>
+                    <th class="px-4 py-3 text-left">No. Surat Jalan</th>
+                    <th class="px-4 py-3 text-left">Kode &amp; Produk</th>
+                    <th class="px-4 py-3 text-right">Jumlah Keluar</th>
+                    <th class="px-4 py-3 text-left">Detail Pemotongan Batch (FIFO)</th>
+                    <th class="px-4 py-3 text-left">Tujuan / Keterangan</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for k in riwayat_keluar %}
+                {% set details = detail_fifo_map.get(k.id, []) %}
+                <tr class="hover:bg-slate-50 align-top">
+                    <td class="px-4 py-3 whitespace-nowrap font-medium text-slate-900">{{ k.tanggal_keluar }}</td>
+                    <td class="px-4 py-3 font-mono text-xs font-bold text-rose-700 whitespace-nowrap">{{ k.no_surat_jalan }}</td>
+                    <td class="px-4 py-3">
+                        <div class="font-semibold text-slate-900">{{ k.nama_produk }}</div>
+                        <div class="text-xs text-slate-500 font-mono">{{ k.kode_item }}</div>
+                    </td>
+                    <td class="px-4 py-3 text-right font-bold text-rose-700 whitespace-nowrap">-{{ "{:,}".format(k.jumlah_keluar) }} {{ k.satuan }}</td>
+                    <td class="px-4 py-3">
+                        <div class="space-y-1">
+                            {% for d in details %}
+                            <div class="text-xs bg-slate-100 border border-slate-200 rounded px-2 py-1 inline-block mr-1">
+                                <span class="font-mono font-bold text-blue-700">{{ d.no_batch }}</span>
+                                <span class="text-slate-500">({{ d.tanggal_masuk }}, {{ d.lokasi_blok }})</span>
+                                <span class="font-bold text-slate-900">= {{ "{:,}".format(d.jumlah_diambil) }}</span>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </td>
+                    <td class="px-4 py-3 text-xs text-slate-600">
+                        {{ k.tujuan_keterangan or '-' }}
+                        {% if k.operator %}
+                            <span class="block text-[10px] font-mono text-slate-400 mt-0.5">Oleh: @{{ k.operator }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="px-4 py-8 text-center text-slate-500">Tidak ada riwayat barang keluar pada filter ini.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

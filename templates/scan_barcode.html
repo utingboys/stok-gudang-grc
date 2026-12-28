@@ -1,0 +1,356 @@
+{% extends "base.html" %}
+{% block title %}Scan Barcode / QR Gudang{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Scan Barcode / QR Gudang</h1>
+        <p class="text-sm text-slate-500 mt-0.5">
+            Khusus <strong>Operator 2 (Barang Keluar)</strong> &amp; <strong>Admin</strong>. Scan QR Code atau Barcode label untuk cek stok, koordinat palet, dan verifikasi FIFO.
+        </p>
+    </div>
+    {% if can_cetak_barcode %}
+    <a href="{{ url_for('cetak_barcode_produk') }}" target="_blank"
+       class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 self-start">
+        🖨 Cetak Label Produk
+    </a>
+    {% endif %}
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <!-- Panel Scanner -->
+    <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+            <div>
+                <h2 class="text-base font-bold">Pemindai QR &amp; Barcode</h2>
+                <p class="text-xs text-slate-400">Mendukung Kamera Live, Foto HP, &amp; USB Scanner</p>
+            </div>
+            <span class="px-2 py-0.5 rounded bg-blue-600 text-[10px] font-bold">QR + CODE 128</span>
+        </div>
+
+        <div class="p-5 space-y-4">
+            <!-- 1. Input USB Scanner / Ketik Manual -->
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Input Scanner USB / Ketik Kode Label</label>
+                <form onsubmit="event.preventDefault(); lookupBarcode(document.getElementById('manualCode').value);" class="flex gap-2">
+                    <input type="text" id="manualCode" autofocus placeholder="Arahkan scanner USB atau ketik kode..."
+                           class="flex-1 px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm font-mono uppercase focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 outline-none">
+                    <button type="submit"
+                            class="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition">
+                        Cek
+                    </button>
+                </form>
+            </div>
+
+            <!-- 2. Tombol Kamera Live & Foto Barcode HP -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                <button type="button" id="btnStartCamera" onclick="toggleCamera()"
+                        class="flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+                    📷 Kamera Live
+                </button>
+                <label class="flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer transition">
+                    📸 Foto QR / Barcode
+                    <input type="file" id="barcodeFileInput" accept="image/*" capture="environment" class="hidden" onchange="scanFromPhoto(this)">
+                </label>
+            </div>
+            <p class="text-[11px] text-slate-500 leading-relaxed">
+                <strong>Tips Scan Cepat:</strong> Arahkan kamera ke kotak <strong>QR Code</strong> pada label untuk pembacaan instan (&lt; 0,5 detik). Untuk HP di Wi-Fi HTTP lokal, gunakan tombol hijau <strong>Foto QR / Barcode</strong> jika kamera live diblokir browser.
+            </p>
+
+            <!-- Viewport Kamera Live -->
+            <div id="cameraContainer" class="hidden rounded-xl overflow-hidden border border-slate-300 bg-black relative">
+                <video id="liveVideo" class="w-full max-h-72 object-cover" autoplay muted playsinline></video>
+                <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <div class="w-48 h-48 border-2 border-emerald-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]"></div>
+                </div>
+            </div>
+
+            <!-- Status Scanner -->
+            <div id="scanStatus" class="hidden rounded-lg px-3.5 py-2.5 text-xs font-medium"></div>
+        </div>
+    </div>
+
+    <!-- Panel Hasil Scan -->
+    <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden min-h-[280px]">
+        <div class="px-5 py-4 border-b border-slate-200 bg-slate-50">
+            <h2 class="text-base font-bold text-slate-900">Hasil Pemindaian</h2>
+            <p class="text-xs text-slate-500">Informasi stok, koordinat palet, dan verifikasi prioritas FIFO.</p>
+        </div>
+
+        <div id="scanResultArea" class="p-6">
+            <div class="text-center py-10 text-slate-400">
+                <svg class="w-12 h-12 mx-auto mb-3 opacity-60" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/>
+                </svg>
+                <p class="text-sm font-medium text-slate-500">Belum ada label yang dipindai.</p>
+                <p class="text-xs text-slate-400 mt-1">Scan QR / Barcode label batch (contoh: <span class="font-mono text-slate-600">LOT-2026-A01</span>) atau produk (<span class="font-mono text-slate-600">GRC-BRD-04</span>).</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/jsQR.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/html5-qrcode.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/scanner.js') }}?v=2"></script>
+<script>
+    const CAN_MASUK = {{ 'true' if can_masuk else 'false' }};
+    const CAN_KELUAR = {{ 'true' if can_keluar else 'false' }};
+    const CAN_CETAK = {{ 'true' if can_cetak_barcode else 'false' }};
+
+    function setStatus(msg, isError = false) {
+        const el = document.getElementById('scanStatus');
+        el.textContent = msg;
+        el.classList.remove('hidden', 'bg-red-50', 'text-red-800', 'border-red-200', 'bg-blue-50', 'text-blue-800', 'border-blue-200');
+        el.classList.add('border', ...(isError ? ['bg-red-50', 'text-red-800', 'border-red-200'] : ['bg-blue-50', 'text-blue-800', 'border-blue-200']));
+    }
+
+    const liveCam = GRCScanner.createLiveCameraController(
+        document.getElementById('liveVideo'),
+        (decodedText) => {
+            document.getElementById('cameraContainer').classList.add('hidden');
+            document.getElementById('btnStartCamera').textContent = '📷 Kamera Live';
+            document.getElementById('manualCode').value = decodedText.trim().toUpperCase();
+            setStatus(`Terbaca dari kamera live: ${decodedText}`);
+            lookupBarcode(decodedText);
+        },
+        (errMsg) => {
+            document.getElementById('cameraContainer').classList.add('hidden');
+            document.getElementById('btnStartCamera').textContent = '📷 Kamera Live';
+            setStatus(errMsg, true);
+        }
+    );
+
+    async function toggleCamera() {
+        const container = document.getElementById('cameraContainer');
+        const btn = document.getElementById('btnStartCamera');
+        if (liveCam.isActive()) {
+            await liveCam.stop();
+            container.classList.add('hidden');
+            btn.textContent = '📷 Kamera Live';
+            return;
+        }
+        container.classList.remove('hidden');
+        btn.textContent = '⏹ Stop Kamera';
+        setStatus('Membuka kamera... arahkan ke kotak QR Code.');
+        await liveCam.start();
+    }
+
+    async function scanFromPhoto(input) {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        setStatus('Memindai foto secara lokal di perangkat (multi-skala & kontras)...');
+        try {
+            const res = await GRCScanner.decodePhotoFile(file);
+            if (!res || !res.code) {
+                setStatus('QR / Barcode belum terdeteksi di foto. Dekatkan kamera ke kotak QR Code pada label, pastikan terang dan tidak buram.', true);
+                return;
+            }
+            GRCScanner.playBeep();
+            document.getElementById('manualCode').value = res.code.trim().toUpperCase();
+            setStatus(`✓ Terbaca (${res.engine}): ${res.code}`);
+            lookupBarcode(res.code);
+        } catch (err) {
+            setStatus('Gagal membaca gambar. Coba ambil foto ulang lebih dekat ke kotak QR Code.', true);
+        } finally {
+            input.value = '';
+        }
+    }
+
+    async function lookupBarcode(rawCode) {
+        const code = (rawCode || '').trim().toUpperCase();
+        if (!code) return;
+        setStatus(`Mencari kode: ${code}...`);
+
+        try {
+            const resp = await fetch(`/api/barcode/lookup?code=${encodeURIComponent(code)}`);
+            const data = await resp.json();
+            renderResult(data);
+            if (data.found) {
+                setStatus(`Kode '${data.code}' ditemukan (${data.type.toUpperCase()}).`);
+            } else {
+                setStatus(data.message || 'Kode tidak ditemukan.', true);
+            }
+        } catch (err) {
+            setStatus('Gagal menghubungi server lokal.', true);
+        }
+    }
+
+    function renderResult(data) {
+        const area = document.getElementById('scanResultArea');
+        if (!data.found) {
+            area.innerHTML = `
+                <div class="rounded-xl bg-red-50 border border-red-200 p-5 text-red-900">
+                    <div class="font-bold text-sm mb-1">Barcode Tidak Dikenali</div>
+                    <p class="text-xs">${data.message}</p>
+                </div>`;
+            return;
+        }
+
+        if (data.type === 'batch') {
+            const b = data.batch;
+            const p = data.produk;
+            const fifo = data.fifo;
+            let fifoBanner = '';
+
+            if (b.sisa_stok <= 0) {
+                fifoBanner = `<div class="rounded-xl bg-slate-100 border border-slate-300 p-3.5 text-xs text-slate-700">
+                    <strong>Status Stok:</strong> Batch ini sudah <strong>HABIS (0 ${p.satuan})</strong>.
+                </div>`;
+            } else if (fifo.is_oldest) {
+                fifoBanner = `<div class="rounded-xl bg-emerald-50 border border-emerald-300 p-3.5 text-xs text-emerald-900">
+                    <div class="font-bold text-sm">✓ SESUAI FIFO (PRIORITAS #1 TERTUA)</div>
+                    <p class="mt-0.5">Batch ini adalah batch tertua untuk <strong>${p.nama_produk}</strong> dan siap dikeluarkan terlebih dahulu.</p>
+                </div>`;
+            } else if (fifo.oldest_batch) {
+                fifoBanner = `<div class="rounded-xl bg-red-50 border-2 border-red-400 p-3.5 text-xs text-red-900">
+                    <div class="font-bold text-sm">⚠ PERINGATAN: BUKAN PRIORITAS FIFO #1!</div>
+                    <p class="mt-1">Terdapat batch yang <strong>lebih lama</strong> dan harus dikeluarkan terlebih dahulu:</p>
+                    <div class="mt-1.5 bg-white rounded-lg border border-red-200 px-3 py-2 font-mono font-bold">
+                        ${fifo.oldest_batch.no_batch} • Tgl ${fifo.oldest_batch.tanggal_masuk} • ${fifo.oldest_batch.lokasi_blok} (Sisa: ${fifo.oldest_batch.sisa_stok} ${p.satuan})
+                    </div>
+                </div>`;
+            }
+
+            area.innerHTML = `
+                <div class="space-y-4">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                            <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold">BATCH / PALET</span>
+                            <h3 class="text-xl font-bold text-slate-900 mt-1 font-mono">${b.no_batch}</h3>
+                            <div class="text-sm font-semibold text-slate-700">${p.nama_produk} (${p.kode_item})</div>
+                            <div class="text-xs text-slate-500">${p.ukuran} • Tebal ${p.ketebalan} mm</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-xs text-slate-500">Sisa Batch</div>
+                            <div class="text-2xl font-bold text-slate-900">${b.sisa_stok.toLocaleString()} <span class="text-xs font-normal text-slate-500">/ ${b.jumlah_masuk.toLocaleString()} ${p.satuan}</span></div>
+                        </div>
+                    </div>
+
+                    ${fifoBanner}
+
+                    <div class="grid grid-cols-2 gap-3 text-xs">
+                        <div class="bg-slate-50 rounded-lg border border-slate-200 p-3">
+                            <div class="text-slate-500">Koordinat Palet</div>
+                            <div class="font-bold text-slate-900 mt-0.5">${b.lokasi_blok}</div>
+                        </div>
+                        <div class="bg-slate-50 rounded-lg border border-slate-200 p-3">
+                            <div class="text-slate-500">Tanggal Masuk</div>
+                            <div class="font-bold text-slate-900 mt-0.5">${b.tanggal_masuk}</div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-2 pt-2">
+                        <a href="/peta-gudang?gedung=${b.gedung}&kode_item=${encodeURIComponent(p.kode_item)}"
+                           class="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
+                            🗺 Lihat di Peta Gudang
+                        </a>
+                        ${CAN_CETAK ? `<a href="/barcode/cetak/batch/${b.id}" target="_blank"
+                           class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">
+                            🖨 Cetak Label Batch
+                        </a>` : ''}
+                        ${CAN_KELUAR && b.sisa_stok > 0 ? `<a href="/keluar?kode_item=${encodeURIComponent(p.kode_item)}"
+                           class="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">
+                            → Proses Barang Keluar
+                        </a>` : ''}
+                    </div>
+                </div>`;
+            return;
+        }
+
+        if (data.type === 'produk') {
+            const p = data.produk;
+            const batchesHtml = data.batches.length
+                ? data.batches.map((b, i) => `
+                    <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                        <div>
+                            <span class="font-bold ${i === 0 ? 'text-amber-700' : 'text-slate-600'}">${i === 0 ? '★ FIFO #1' : `#${i + 1}`}</span>
+                            <span class="font-mono font-bold text-blue-700 ml-1.5">${b.no_batch}</span>
+                            <span class="text-slate-500 ml-1">(${b.tanggal_masuk})</span>
+                        </div>
+                        <div class="text-right">
+                            <span class="font-semibold text-slate-800">${b.lokasi_blok}</span>
+                            <span class="ml-2 font-bold text-slate-900">${b.sisa_stok.toLocaleString()} ${p.satuan}</span>
+                        </div>
+                    </div>`).join('')
+                : `<div class="text-xs text-red-600 font-semibold">Stok produk ini sedang kosong (0 ${p.satuan}).</div>`;
+
+            area.innerHTML = `
+                <div class="space-y-4">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                            <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">PRODUK GRC</span>
+                            <h3 class="text-xl font-bold text-slate-900 mt-1">${p.nama_produk}</h3>
+                            <div class="text-xs text-slate-500 font-mono">${p.kode_item} • ${p.ukuran} • Tebal ${p.ketebalan} mm</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-xs text-slate-500">Total Stok Tersedia</div>
+                            <div class="text-2xl font-bold ${p.total_stok <= p.stok_minimum ? 'text-red-600' : 'text-emerald-700'}">
+                                ${p.total_stok.toLocaleString()} <span class="text-xs font-normal text-slate-500">${p.satuan}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <div class="text-xs font-bold text-slate-700">Lokasi Batch Aktif (Urut FIFO):</div>
+                        ${batchesHtml}
+                    </div>
+
+                    <div class="flex flex-wrap gap-2 pt-2">
+                        <a href="/peta-gudang?kode_item=${encodeURIComponent(p.kode_item)}"
+                           class="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
+                            🗺 Sorot di Peta Gudang
+                        </a>
+                        ${CAN_MASUK ? `<a href="/masuk?kode_item=${encodeURIComponent(p.kode_item)}"
+                           class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+                            + Input Barang Masuk
+                        </a>` : ''}
+                        ${CAN_KELUAR && p.total_stok > 0 ? `<a href="/keluar?kode_item=${encodeURIComponent(p.kode_item)}"
+                           class="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">
+                            → Input Barang Keluar
+                        </a>` : ''}
+                    </div>
+                </div>`;
+            return;
+        }
+
+        if (data.type === 'lokasi') {
+            const batchesHtml = data.batches.length
+                ? data.batches.map(b => `
+                    <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                        <div>
+                            <span class="font-mono font-bold text-blue-700">${b.no_batch}</span>
+                            <span class="font-semibold text-slate-800 ml-1">${b.nama_produk}</span>
+                            <span class="text-slate-500 block">Tgl Masuk: ${b.tanggal_masuk}</span>
+                        </div>
+                        <span class="font-bold text-slate-900">${b.sisa_stok.toLocaleString()} ${b.satuan}</span>
+                    </div>`).join('')
+                : `<div class="text-xs text-slate-500 italic">Slot palet ini saat ini KOSONG.</div>`;
+
+            area.innerHTML = `
+                <div class="space-y-4">
+                    <div>
+                        <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">KOORDINAT SLOT PALET</span>
+                        <h3 class="text-xl font-bold text-slate-900 mt-1">${data.lokasi_blok}</h3>
+                        <div class="text-xs text-slate-500 font-mono">${data.code}</div>
+                    </div>
+                    <div class="space-y-1.5">
+                        <div class="text-xs font-bold text-slate-700">Isi Slot Saat Ini:</div>
+                        ${batchesHtml}
+                    </div>
+                    <div class="flex flex-wrap gap-2 pt-2">
+                        <a href="/peta-gudang?gedung=${data.gedung}"
+                           class="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
+                            🗺 Buka di Peta Gudang
+                        </a>
+                        ${CAN_MASUK ? `<a href="/masuk?gedung=${data.gedung}&lorong=${data.lorong}&baris=${data.baris}&tingkat=${data.tingkat}"
+                           class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+                            + Isi Slot Ini
+                        </a>` : ''}
+                    </div>
+                </div>`;
+        }
+    }
+</script>
+{% endblock %}
